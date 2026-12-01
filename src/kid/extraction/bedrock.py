@@ -2,22 +2,31 @@
 
 No se le pide al modelo que "devuelva JSON" para parsear texto: se envia el JSON Schema en
 ``outputConfig.textFormat`` y Bedrock restringe la decodificacion para que la respuesta cumpla el esquema.
-El PDF se adjunta tal cual como bloque ``document`` (no hace falta extraer el texto antes).
+
+Dos formas de entregar el PDF al modelo (``pdf_mode``):
+  * ``document``: el PDF tal cual como bloque ``document`` (modelos que lo admiten, p. ej. Claude);
+  * ``text``: se extrae antes el texto del PDF con pypdf y se envia como texto, para modelos que no admiten
+    documentos pero si salidas estructuradas (p. ej. Kimi K3.1).
+Por defecto (``auto``) se usa ``document`` con Claude y ``text`` con el resto.
 """
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from .schema import KIDExtraction, bedrock_json_schema
 
+PdfMode = Literal["auto", "document", "text"]
+
 SYSTEM_PROMPT = """\
 Eres un analista que extrae datos de Documentos de Datos Fundamentales (KID / DFI / PRIIP) de fondos \
-de inversion españoles. Recibiras un PDF y devolveras los campos del esquema.
+de inversion españoles. Recibiras el documento (el PDF o su texto, con las tablas maquetadas en columnas) \
+y devolveras los campos del esquema.
 
 Reglas:
 - Usa SOLO lo que figura en el documento. Si un dato no aparece, devuelve null (o lista vacia). \
@@ -58,9 +67,59 @@ def _document_name(label: str) -> str:
     return re.sub(r"\s{2,}", " ", cleaned).strip()[:60] or "KID"
 
 
+def _chars(text: str) -> int:
+    return len(re.sub(r"\W", "", text))
+
+
+def _page_text(page: Any) -> str:
+    """El modo layout conserva las columnas de las tablas, pero pierde contenido en paginas con texto
+    girado; en ese caso se usa la extraccion normal de esa pagina."""
+    plain = page.extract_text() or ""
+    try:
+        layout = page.extract_text(extraction_mode="layout") or ""
+    except Exception:
+        return plain
+    return layout if _chars(layout) >= 0.95 * _chars(plain) else plain
+
+
+def pdf_to_text(pdf: bytes) -> str:
+    """Texto del PDF conservando la disposicion (las tablas de costes y escenarios mantienen sus columnas)."""
+    import logging
+
+    from pypdf import PdfReader
+
+    logging.getLogger("pypdf").setLevel(
+        logging.ERROR
+    )  # avisos de texto girado: ya se tratan arriba
+    try:
+        reader = PdfReader(io.BytesIO(pdf))
+        pages = [_page_text(p) for p in reader.pages]
+    except Exception as exc:  # PDF corrupto o cifrado
+        raise ExtractionError(f"no se pudo leer el PDF: {exc}") from exc
+    text = "\n\n".join(f"--- pagina {i} ---\n{t.strip()}" for i, t in enumerate(pages, 1))
+    # Los espacios de alineacion del modo layout se compactan para no gastar tokens.
+    text = re.sub(r"[ \t]{3,}", "   ", text)
+    if _chars(text) < 200:
+        raise ExtractionError("el PDF no tiene texto extraible (posible escaneado)")
+    return text
+
+
+def resolve_pdf_mode(model_id: str, pdf_mode: PdfMode = "auto") -> Literal["document", "text"]:
+    if pdf_mode != "auto":
+        return pdf_mode
+    return "document" if "anthropic." in model_id else "text"
+
+
 class BedrockExtractor:
-    def __init__(self, model_id: str, region: str | None = None, client: Any = None):
+    def __init__(
+        self,
+        model_id: str,
+        region: str | None = None,
+        client: Any = None,
+        pdf_mode: PdfMode = "auto",
+    ):
         self.model_id = model_id
+        self.pdf_mode = resolve_pdf_mode(model_id, pdf_mode)
         if client is None:
             import boto3
             from botocore.config import Config
@@ -74,6 +133,20 @@ class BedrockExtractor:
         self._client = client
         self._schema_json = json.dumps(bedrock_json_schema(), ensure_ascii=False)
 
+    def _pdf_block(self, pdf: bytes, doc_label: str) -> dict[str, Any]:
+        if self.pdf_mode == "document":
+            return {
+                "document": {
+                    "name": _document_name(doc_label),
+                    "format": "pdf",
+                    "source": {"bytes": pdf},
+                }
+            }
+        return {
+            "text": f'<documento nombre="{_document_name(doc_label)}">\n'
+            f"{pdf_to_text(pdf)}\n</documento>"
+        }
+
     def build_request(self, pdf: bytes, doc_label: str) -> dict[str, Any]:
         return {
             "modelId": self.model_id,
@@ -81,16 +154,7 @@ class BedrockExtractor:
             "messages": [
                 {
                     "role": "user",
-                    "content": [
-                        {
-                            "document": {
-                                "name": _document_name(doc_label),
-                                "format": "pdf",
-                                "source": {"bytes": pdf},
-                            }
-                        },
-                        {"text": USER_PROMPT},
-                    ],
+                    "content": [self._pdf_block(pdf, doc_label), {"text": USER_PROMPT}],
                 }
             ],
             "inferenceConfig": {"maxTokens": 8192},
@@ -109,7 +173,7 @@ class BedrockExtractor:
         }
 
     def extract(self, pdf: bytes, doc_label: str = "KID") -> ExtractionResult:
-        if len(pdf) > MAX_PDF_BYTES:
+        if self.pdf_mode == "document" and len(pdf) > MAX_PDF_BYTES:
             raise ExtractionError(f"PDF de {len(pdf)} bytes: supera el limite de Converse (4,5 MB)")
         started = time.monotonic()
         response = self._client.converse(**self.build_request(pdf, doc_label))

@@ -69,6 +69,9 @@ def build_parser(settings: Settings) -> argparse.ArgumentParser:
     everything.add_argument("--limit", type=int)
     everything.add_argument("--delay", type=float, default=2.0)
     everything.add_argument("--model", default=settings.model_id)
+    everything.add_argument(
+        "--force", action="store_true", help="repetir la extraccion aunque ya exista"
+    )
     everything.add_argument("--contact", default=settings.contact)
     return parser
 

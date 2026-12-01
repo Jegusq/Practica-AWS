@@ -132,7 +132,12 @@ data "aws_iam_policy_document" "github_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:*"]
+      # Formato clasico ("repo:propietario/nombre:...") y formato con identificadores inmutables
+      # ("repo:propietario@id/nombre@id:..."), que es el que GitHub envia ahora.
+      values = compact([
+        "repo:${var.github_repository}:*",
+        var.github_repository_with_ids != "" ? "repo:${var.github_repository_with_ids}:*" : "",
+      ])
     }
   }
 }

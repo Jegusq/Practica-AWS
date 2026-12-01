@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-# Perfil de inferencia geografico UE de Claude Haiku 5.5: el modelo mas barato de la familia 5.5,
-# suficiente para extraer campos de un KID. Se puede cambiar con BEDROCK_MODEL_ID o --model.
-DEFAULT_MODEL_ID = "eu.anthropic.claude-haiku-5-5"
+# Kimi K3.1 (perfil global): admite salidas estructuradas y no necesita suscripcion de AWS Marketplace, que
+# las cuentas del master (miembros de una organizacion pagada con creditos) no pueden contratar; por eso no se
+# usa Claude. No admite PDF como documento: se le envia el texto (ver extraction/bedrock.py).
+# Se puede cambiar con BEDROCK_MODEL_ID o --model (p. ej. eu.anthropic.claude-haiku-5-5 si la cuenta lo permite).
+DEFAULT_MODEL_ID = "global.moonshotai.kimi-k3.1"
 
 
 @dataclass(frozen=True)

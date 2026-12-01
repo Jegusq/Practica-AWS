@@ -7,9 +7,9 @@ y desplegado desde GitHub Actions.
 
 | | |
 |---|---|
-| **Grupo** | _COMPLETAR: nombres de las personas del grupo_ |
-| **URL de la aplicación** | _COMPLETAR tras el despliegue (`terraform output web_url`)_ |
-| **URL de la API** | _COMPLETAR tras el despliegue (`terraform output api_url`; documentación interactiva en `<url>/docs`)_ |
+| **Grupo** | Iván Nevado · Gonzalo De Ramón · Joseph Egusquiza |
+| **URL de la aplicación** | https://ki-5909634160fa42fc9229afe4bcfa587e.ecs.eu-west-3.on.aws |
+| **URL de la API** | https://eekglmhvvgcmdb3izidfagtn7m0wlqmv.lambda-url.eu-west-3.on.aws (documentación interactiva en [`/docs`](https://eekglmhvvgcmdb3izidfagtn7m0wlqmv.lambda-url.eu-west-3.on.aws/docs)) |
 | **Repositorio** | https://github.com/Jegusq/Practica-AWS (compartido con el profesor) |
 
 ---
@@ -31,7 +31,7 @@ flowchart LR
     end
 
     S3[(S3<br/>PDFs + manifiestos<br/>+ extracciones)]
-    BR[[Amazon Bedrock<br/>Claude Haiku 5.5]]
+    BR[[Amazon Bedrock<br/>Kimi K3.1]]
     DB[(Aurora PostgreSQL<br/>Serverless v2)]
     API[Lambda + FastAPI<br/>Function URL]
     APP[Streamlit<br/>ECS Express Mode]
@@ -60,7 +60,7 @@ ECS Express Mode. Despliegue (GitHub Actions, `.github/workflows/`): autenticaci
 |---|---|---|
 | Captura | Python `requests` + BeautifulSoup, cliente propio "educado" | Las tres webs son HTML estático; no hace falta un navegador. Ver §2. |
 | Almacenamiento | S3, clave `kids/<fuente>/<fondo>/<clase>/<sha256>.pdf` | El hash hace la clave inmutable e idempotente; metadatos de origen en el objeto y en el manifiesto. |
-| Extracción | Bedrock **Converse** + `outputConfig.textFormat` (JSON Schema), **Claude Haiku 5.5** (perfil UE) | Salidas estructuradas reales (gramática restringida), no «devuelve JSON y parsea». Haiku: ~20× más barato que Sonnet y suficiente para extraer campos. |
+| Extracción | Bedrock **Converse** + `outputConfig.textFormat` (JSON Schema), **Kimi K3.1** con el texto del PDF (pypdf) | Salidas estructuradas reales (gramática restringida), no «devuelve JSON y parsea». Kimi: el único modelo disponible en la cuenta del máster (sin AWS Marketplace) que admite salidas estructuradas. Ver §3. |
 | Base de datos | **Aurora PostgreSQL Serverless v2 con auto-pausa (0 ACU)** + **RDS Data API** | Sin capacidad que pagar cuando no se usa; Data API = HTTPS + IAM, sin VPC/NAT/drivers para la Lambda. |
 | API | FastAPI en Lambda (arm64) con Function URL | Pago por uso y sin API Gateway. Solo lectura. |
 | Web | Streamlit en **ECS Express Mode** | Igual que la referencia: ALB + HTTPS + autoescalado sin configurarlos a mano. |
@@ -112,8 +112,16 @@ objeto S3.
 
 `python -m kid extract` — código en [`src/kid/extraction`](src/kid/extraction).
 
-- API **Converse** de Bedrock con el PDF como bloque `document` y el esquema en
-  `outputConfig.textFormat` (`type: json_schema`). El esquema se define **una vez en Pydantic**
+- **Modelo: Kimi K3.1** (`global.moonshotai.kimi-k3.1`). La cuenta AWS del máster es miembro de una
+  organización que se paga con créditos, y los modelos de terceros que se contratan por AWS Marketplace (Claude,
+  GPT, Grok, GLM…) no se pueden activar: el acuerdo de Claude se acepta pero Marketplace lo cancela al momento.
+  De los modelos disponibles sin Marketplace, Kimi K3.1 es el que admite **salidas estructuradas**
+  (`outputConfig`); Nova y Pixtral las rechazan con `ValidationException` (probado).
+- API **Converse** de Bedrock con el esquema en `outputConfig.textFormat` (`type: json_schema`). Kimi no admite
+  PDF como bloque `document`, así que **se extrae antes el texto con pypdf** conservando la maquetación de las
+  tablas (costes, escenarios); en páginas con texto girado, donde el modo *layout* pierde contenido, se usa la
+  extracción normal. Con Claude (`--model eu.anthropic.claude-haiku-5-5`) se envía el PDF tal cual: el modo se
+  elige solo según el modelo. El esquema se define **una vez en Pydantic**
   ([`extraction/schema.py`](src/kid/extraction/schema.py)) y de él salen el esquema de Bedrock, la validación y la forma de la BD.
 - **Restricciones de Bedrock aplicadas** (documentación oficial): todos los objetos con
   `additionalProperties: false`; máx. 12 propiedades opcionales y 16 de tipo unión; sin `minimum`/`maximum`.
@@ -131,7 +139,8 @@ objeto S3.
 - **Idempotente y barato**: el resultado se guarda en `extractions/<modelo>/<sha256>.json`; reejecutar no vuelve a
   llamar al modelo (`--force` para repetir). Cambiar de modelo (`--model eu.anthropic.claude-sonnet-5-5`) crea
   otra carpeta, lo que permite **comparar la calidad de varios modelos** (ampliación).
-- Si el PDF supera 4,5 MB (límite de Converse) se rechaza explícitamente antes de llamar al modelo.
+- Si el PDF supera 4,5 MB (límite de Converse para documentos) se rechaza antes de llamar al modelo; en modo
+  texto no aplica. Un PDF sin texto extraíble (escaneado) da un error explícito en vez de una extracción vacía.
 
 ---
 
@@ -187,7 +196,7 @@ Cálculo reproducible con `python scripts/estimate_cost.py` (precios de la lista
 |---|---|
 | **Web (ALB + Fargate 0,25 vCPU/1 GB + IPv4)** | **≈ 1,74 USD por día encendida (~52 USD/mes)**: es el 80 % del gasto |
 | Aurora Serverless v2 con auto‑pausa | ≈ 1–2 USD en total (sin auto‑pausa serían +51 USD/mes) |
-| Bedrock, Claude Haiku 5.5 (49 KID) | ≈ 0,10 USD por pasada completa (Sonnet 5.5: ≈ 3,2 USD) |
+| Bedrock, Kimi K3.1 (49 KID) | Céntimos por pasada: medido ≈ 1,3 k tokens de entrada y ≈ 3 k de salida por KID (con Claude Haiku 5.5 serían ≈ 0,10 USD) |
 | Secrets Manager, logs, ECR, S3, Lambda | < 1 USD |
 
 | Escenario | Total estimado |
@@ -206,7 +215,7 @@ la espera de ~15 s); `BUDGET_ALERT_EMAIL` crea una alerta de AWS Budgets.
 ## 8. Cómo desplegar
 
 **Requisitos**: cuenta de AWS, AWS CLI v2, Terraform ≥ 1.10, Python ≥ 3.12, repositorio en GitHub, y acceso a
-Claude Haiku 5.5 en Bedrock (la primera vez AWS puede pedir aceptar los términos del modelo en la consola).
+Kimi K3.1 en Bedrock (no requiere AWS Marketplace). Con `aws login` en local, boto3 necesita `pip install "botocore[crt]"`.
 
 ```powershell
 # 0. Credenciales (nada de claves en el repo)
@@ -216,7 +225,7 @@ aws login                       # o: aws sso login --profile <perfil>
 aws sts get-caller-identity
 aws ec2 describe-vpcs --filters Name=isDefault,Values=true --region eu-west-3 --query "Vpcs[].VpcId"      # debe haber VPC por defecto
 aws rds describe-db-engine-versions --engine aurora-postgresql --region eu-west-3 --query "DBEngineVersions[?starts_with(EngineVersion,'16.')].EngineVersion"
-aws bedrock list-inference-profiles --region eu-west-3 --query "inferenceProfileSummaries[?contains(inferenceProfileId,'haiku-5-5')].inferenceProfileId"
+aws bedrock list-inference-profiles --region eu-west-3 --query "inferenceProfileSummaries[?contains(inferenceProfileId,'kimi-k3.1')].inferenceProfileId"
 
 # 1. Bootstrap, UNA vez: bucket del estado de Terraform + rol OIDC para GitHub Actions
 terraform -chdir=infra/bootstrap init
@@ -247,8 +256,11 @@ Orden interno del despliegue de la web: ECR → `docker push` → servicio ECS (
 
 ## 9. Seguridad y privacidad
 
-- **Sin credenciales en el repositorio**: GitHub Actions asume un rol por OIDC (restringido a este repositorio);
-  la contraseña de Aurora la genera y custodia Secrets Manager; `.gitignore` excluye `.env`, `*.tfstate`, etc.
+- **Sin credenciales en el repositorio**: GitHub Actions asume un rol por OIDC (restringido a este repositorio).
+  GitHub envía ahora el `sub` del token con identificadores inmutables (`repo:Jegusq@236566340/Practica-AWS@1467582996:…`):
+  la política de confianza acepta ese formato y el clásico, siempre fijados a este repositorio
+  (`github_repository_with_ids` en `infra/bootstrap`; el `sub` real se ve en CloudTrail si falla la autenticación).
+  La contraseña de Aurora la genera y custodia Secrets Manager; `.gitignore` excluye `.env`, `*.tfstate`, etc.
 - **Los datos no son públicos salvo vía API/app**: el bucket tiene el acceso público bloqueado, cifrado y solo
   TLS; los PDFs se sirven con URLs firmadas de 5 minutos; Aurora no es accesible desde Internet (solo Data API).
 - **Mínimo privilegio**: la Lambda solo puede consultar *este* cluster, leer *este* secreto y firmar lecturas de

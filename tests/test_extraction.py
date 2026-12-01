@@ -5,7 +5,14 @@ import json
 import pytest
 
 from kid.config import model_slug
-from kid.extraction.bedrock import BedrockExtractor, ExtractionError, _document_name
+from kid.extraction import bedrock as bedrock_mod
+from kid.extraction.bedrock import (
+    BedrockExtractor,
+    ExtractionError,
+    _document_name,
+    pdf_to_text,
+    resolve_pdf_mode,
+)
 from kid.extraction.runner import extract_all, extraction_key
 from kid.extraction.schema import KIDExtraction, bedrock_json_schema, check_bedrock_compat
 from kid.extraction.validate import isin_checksum_ok, sanitize
@@ -171,6 +178,34 @@ class TestBedrock:
         with pytest.raises(ExtractionError, match="limite"):
             BedrockExtractor(self.MODEL, client=fake).extract(b"0" * 4_600_000, "x")
         assert fake.calls == []
+
+
+class TestPdfComoTexto:
+    """Modelos sin soporte de documentos (p. ej. Kimi K3.1): se envia el texto del PDF."""
+
+    MODEL = "global.moonshotai.kimi-k3.1"
+
+    def test_modo_automatico_segun_el_modelo(self):
+        assert resolve_pdf_mode("eu.anthropic.claude-haiku-5-5") == "document"
+        assert resolve_pdf_mode(self.MODEL) == "text"
+        assert resolve_pdf_mode(self.MODEL, "document") == "document"
+
+    def test_peticion_con_texto_y_salidas_estructuradas(self, monkeypatch):
+        monkeypatch.setattr(bedrock_mod, "pdf_to_text", lambda pdf: "ISIN ES0119199034  SRI 6")
+        req = BedrockExtractor(self.MODEL, client=FakeBedrock()).build_request(b"%PDF", "cobas A")
+        first = req["messages"][0]["content"][0]
+        assert "document" not in first and "ES0119199034" in first["text"]
+        assert req["outputConfig"]["textFormat"]["type"] == "json_schema"
+
+    def test_pdf_grande_permitido_en_modo_texto(self, monkeypatch):
+        monkeypatch.setattr(bedrock_mod, "pdf_to_text", lambda pdf: "texto")
+        fake = FakeBedrock(text=json.dumps(make_payload()["datos"]))
+        result = BedrockExtractor(self.MODEL, client=fake).extract(b"0" * 4_600_000, "x")
+        assert result.data.sri == 6 and len(fake.calls) == 1
+
+    def test_pdf_ilegible_es_un_error(self):
+        with pytest.raises(ExtractionError, match="PDF"):
+            pdf_to_text(b"esto no es un pdf")
 
 
 # ------------------------------------------------------------------------------------ lote
