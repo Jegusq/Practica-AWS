@@ -65,13 +65,31 @@ ICONOS = {
     "burbujas": _SVG.format('<circle cx="9" cy="10" r="5"/><circle cx="16.5" cy="14.5" r="3.5"/>'),
     "nube": _SVG.format('<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>'),
     "flecha": _SVG.format('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>'),
+    "web": _SVG.format(
+        '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/>'
+        '<path d="M12 3a14 14 0 0 0 0 18"/>'
+    ),
+    "cubo": _SVG.format('<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/>'),
+    "ia": _SVG.format(
+        '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/>'
+    ),
+    "bd": _SVG.format(
+        '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'
+        '<path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>'
+    ),
+    "api": _SVG.format(
+        '<path d="M8 5l-5 7 5 7"/><path d="M16 5l5 7-5 7"/><path d="M13.5 4l-3 16"/>'
+    ),
+    "pantalla": _SVG.format(
+        '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'
+    ),
+    "siguiente": _SVG.format('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'),
 }
 
 CSS = f"""
 <style>
   /* ---- lienzo ---- */
-  .block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1500px; }}
-  [data-testid="stHeader"] {{ background: transparent; }}
+  .block-container {{ padding-bottom: 3rem; max-width: 1500px; }}
   h1, h2, h3 {{ letter-spacing: -0.02em; }}
 
   /* ---- tarjetas: cualquier st.container(key="card_...") ---- */
@@ -138,51 +156,135 @@ CSS = f"""
   .ch-sub {{ color: {TINTA_SECUNDARIA}; font-size: .82rem; margin: -2px 0 8px 48px; }}
 
   /* ---- burbujas y barras de progreso ---- */
-  .bubbles {{ position: relative; margin: 10px auto 8px; max-width: 100%; }}
-  .bubble {{
-    position: absolute; border-radius: 999px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; text-align: center; border: 4px solid #FFFFFF;
-  }}
-  .bubble b {{ font-size: 1.7rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }}
-  .bubble span {{ font-size: .78rem; opacity: .8; }}
+  .bubbles {{ display: block; width: 100%; height: auto; margin: 10px auto 8px; }}
   .prog {{ margin-top: 12px; }}
   .prog-row {{ display: flex; justify-content: space-between; font-size: .84rem; color: {TINTA}; }}
   .prog-row span:last-child {{ font-weight: 600; }}
   .prog-bar {{ height: 6px; border-radius: 999px; background: #EEF0F3; margin-top: 6px; overflow: hidden; }}
   .prog-bar > div {{ height: 100%; border-radius: 999px; }}
 
-  /* ---- barra lateral ---- */
-  section[data-testid="stSidebar"] {{ border-right: none; }}
-  .brand {{ display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; }}
-  .brand-logo {{
-    width: 34px; height: 34px; border-radius: 999px; background: {TINTA}; color: {LIMA};
-    display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .95rem;
+  /* ---- fondo: manchas muy suaves de lima y azul, fijas detrás de las tarjetas ---- */
+  .stApp {{
+    background:
+      radial-gradient(38rem 30rem at 8% 6%, rgba(212, 239, 46, .30), transparent 70%),
+      radial-gradient(42rem 34rem at 96% 14%, rgba(143, 174, 248, .32), transparent 70%),
+      radial-gradient(36rem 30rem at 72% 96%, rgba(212, 239, 46, .18), transparent 70%),
+      radial-gradient(34rem 28rem at 4% 88%, rgba(143, 174, 248, .20), transparent 70%),
+      #ECEEF1;
+    background-attachment: fixed;
   }}
-  .brand-name {{ font-weight: 800; letter-spacing: .04em; font-size: 1.02rem; color: {TINTA}; }}
-  .brand-sub {{ color: {TINTA_SECUNDARIA}; font-size: .8rem; margin: 0 0 18px; line-height: 1.4; }}
-  section[data-testid="stSidebar"] [role="radiogroup"] {{ gap: 4px; width: 100%; }}
-  section[data-testid="stSidebar"] [role="radiogroup"] label {{
-    padding: 10px 14px; border-radius: 14px; width: 100%; margin: 0; transition: background .15s;
+
+  /* ---- barra superior: píldora blanca flotante (logo · secciones · acciones) ---- */
+  [data-testid="stHeader"] {{
+    top: 14px; left: 50%; transform: translateX(-50%);
+    /* mismo ancho que el contenido (1500 px menos 5rem de margen a cada lado) */
+    width: calc(min(1500px, 100%) - 160px); height: 64px; border-radius: 999px;
+    background: rgba(255, 255, 255, .92); backdrop-filter: blur(14px);
+    box-shadow: 0 8px 28px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .05);
   }}
-  section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {{
-    display: none;
+  [data-testid="stToolbar"] {{ height: 64px; padding: 0 316px 0 12px; }}
+  [data-testid="stHeaderLogo"] {{ height: 40px; width: 40px; margin: 0 8px 0 0; }}
+  [data-testid="stTopNav"] {{ gap: 4px; }}
+  [data-testid="stTopNavLink"] {{
+    border-radius: 999px; padding: 8px 16px; transition: background .15s ease;
   }}
-  section[data-testid="stSidebar"] [role="radiogroup"] label:hover {{ background: #F4F5F7; }}
-  section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] {{ background: #ECEEF1; }}
-  section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p {{ font-weight: 600; }}
-  section[data-testid="stSidebar"] [role="radiogroup"] p {{ font-size: .95rem; color: {TINTA}; }}
-  .promo {{ background: #F4F5F7; border-radius: 24px; padding: 18px; margin-top: 8px; }}
-  .promo-ico {{
-    width: 40px; height: 40px; border-radius: 999px; background: {LIMA}; color: {TINTA};
-    display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px;
+  [data-testid="stTopNavLink"]:hover {{ background: #F1F2F4; }}
+  [data-testid="stTopNavLink"] p {{ font-size: .93rem; font-weight: 500; color: {TINTA}; }}
+  [data-testid="stTopNavLink"][aria-current="page"] {{ background: {TINTA}; }}
+  [data-testid="stTopNavLink"][aria-current="page"] p,
+  [data-testid="stTopNavLink"][aria-current="page"] [data-testid="stIconMaterial"] {{
+    color: {LIMA} !important; font-weight: 600;
   }}
-  .promo b {{ font-size: 1.05rem; color: {TINTA}; }}
-  .promo p {{ color: {TINTA_SECUNDARIA}; font-size: .8rem; margin: 6px 0 0; line-height: 1.45; }}
-  section[data-testid="stSidebar"] [data-testid="stLinkButton"] a {{
-    background: {TINTA}; color: #FFFFFF; border: none; border-radius: 999px;
+  [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {{ display: none; }}
+  /* sin menú ni Deploy, ese hueco (200 px fijos) solo quitaba sitio a las secciones */
+  [data-testid="stTopNav"] + div {{ min-width: 0; }}
+
+  /* las acciones se pintan en la página y se fijan dentro de la píldora, a la derecha */
+  .st-key-acciones {{
+    /* mismo z-index que la cabecera (queda encima por orden) y por debajo del menú lateral del móvil */
+    position: fixed; z-index: 999990; top: 26px;
+    right: calc(max(80px, (100% - 1340px) / 2) + 12px); gap: 8px;
+    width: max-content !important; flex-wrap: nowrap;  /* si no, ocupa todo el ancho y tapa los enlaces */
   }}
-  section[data-testid="stSidebar"] [data-testid="stLinkButton"] a p {{ color: #FFFFFF; }}
-  section[data-testid="stSidebar"] [data-testid="stButton"] button {{ border-radius: 999px; }}
+  .st-key-acciones button, .st-key-acciones a {{
+    border-radius: 999px; min-height: 40px; padding: 0 16px; white-space: nowrap;
+  }}
+  .st-key-acciones [data-testid="stLinkButton"] a {{ background: {TINTA}; border-color: {TINTA}; }}
+  .st-key-acciones [data-testid="stLinkButton"] a p,
+  .st-key-acciones [data-testid="stLinkButton"] a [data-testid="stIconMaterial"] {{ color: #FFFFFF; }}
+  .block-container {{ padding-top: 7.2rem; }}
+
+  /* ---- diagrama del pipeline ---- */
+  .flujo {{ display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }}
+  .paso {{
+    flex: 1 1 0; min-width: 0; background: #F4F5F7; border-radius: 20px; padding: 14px 12px;
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  }}
+  .paso-ico {{
+    width: 42px; height: 42px; border-radius: 999px; background: #FFFFFF; color: {TINTA};
+    display: inline-flex; align-items: center; justify-content: center;
+  }}
+  .paso-ico.lima {{ background: {LIMA}; }}
+  .paso-ico.azul {{ background: {AZUL}; }}
+  .paso b {{ font-size: .9rem; color: {TINTA}; font-weight: 600; }}
+  .paso span {{ font-size: .76rem; color: {TINTA_SECUNDARIA}; line-height: 1.35; }}
+  .flecha {{ display: flex; align-items: center; color: {GRIS}; flex: 0 0 auto; }}
+
+  /* ---- micro-interacciones: aparecer con fundido y elevarse al pasar el ratón ---- */
+  @keyframes aparecer {{
+    from {{ opacity: 0; transform: translateY(8px); }}
+    to {{ opacity: 1; transform: none; }}
+  }}
+  [class*="st-key-card"], .kpi, [data-testid="stMetric"] {{
+    animation: aparecer .45s ease-out backwards;  /* backwards: al terminar no bloquea el transform del hover */
+    transition: transform .2s ease, box-shadow .2s ease;
+  }}
+  [class*="st-key-card"]:hover, .kpi:hover {{
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(16, 24, 40, .08), 0 2px 4px rgba(16, 24, 40, .04);
+  }}
+  @media (prefers-reduced-motion: reduce) {{
+    [class*="st-key-card"], .kpi, [data-testid="stMetric"], [data-testid="stTopNavLink"] {{
+      animation: none; transition: none;
+    }}
+    [class*="st-key-card"]:hover, .kpi:hover {{ transform: none; }}
+  }}
+
+  /* ---- ventanas estrechas ---- */
+  /* filas de KPI y de tarjetas: pasan a la línea siguiente en vez de estrecharse hasta cortar el texto */
+  .st-key-kpis [data-testid="stHorizontalBlock"],
+  [class*="st-key-fila"] [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
+  .st-key-kpis [data-testid="stColumn"] {{ flex: 1 1 180px !important; min-width: 180px; }}
+  [class*="st-key-fila"] [data-testid="stColumn"] {{ min-width: min(100%, 380px); }}
+  @media (max-width: 1100px) {{
+    [data-testid="stHeader"] {{ width: calc(100% - 32px); }}
+    .st-key-acciones {{ right: 28px; }}
+    [data-testid="stToolbar"] {{ padding-right: 120px; }}
+    /* solo el icono; el texto sigue ahí para lectores de pantalla */
+    .st-key-acciones [data-testid="stMarkdownContainer"] {{
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+    }}
+    .st-key-acciones button, .st-key-acciones a {{ padding: 0 12px; }}
+    .flujo {{ flex-wrap: wrap; }}
+    .paso {{ flex: 1 1 140px; }}
+    .flecha {{ display: none; }}
+  }}
+  @media (max-width: 640px) {{
+    [data-testid="stHeader"] {{ top: 8px; width: calc(100% - 16px); }}
+    .st-key-acciones {{ top: 20px; right: 20px; }}
+    /* secciones solo con icono, para que quepan las cuatro sin el menú desplegable */
+    [data-testid="stTopNavLink"] {{ padding: 8px 11px; }}
+    [data-testid="stTopNavLink"] [data-testid="stMarkdownContainer"] {{
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+    }}
+    [data-testid="stHeaderLogo"] {{ margin-right: 2px; }}
+    .st-key-kpis [data-testid="stColumn"] {{ flex: 1 1 140px !important; min-width: 140px !important; }}
+    .block-container {{ padding-top: 6rem; }}
+    .ph h1 {{ font-size: 1.7rem; }}
+    .kpi {{ min-height: 140px; }}
+    .kpi-val {{ font-size: 1.8rem; }}
+    .kpi {{ padding: 14px 16px 16px; border-radius: 24px; }}
+  }}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -316,7 +418,7 @@ def grafico(chart: alt.TopLevelMixin) -> None:
 
 
 def burbujas(por_gestora: pd.DataFrame) -> str:
-    """Tres burbujas solapadas (tamaño ~ número de KID), al estilo del diseño de referencia."""
+    """Tres burbujas solapadas (tamaño ~ número de KID). SVG con viewBox para que se adapte al ancho."""
     filas = por_gestora.sort_values("n_kids", ascending=False).head(3).to_dict("records")
     if not filas:
         return ""
@@ -331,16 +433,43 @@ def burbujas(por_gestora: pd.DataFrame) -> str:
     for i, f in enumerate(filas):
         d = diametros[i]
         x, y = posiciones[i]
+        cx, cy, r = x + d / 2, y + d / 2, d / 2
         color = GESTORA_COLOR.get(f["gestora_corta"], GRIS)
         texto = "#FFFFFF" if color == GRAFITO else TINTA
         partes.append(
-            f'<div class="bubble" style="width:{d}px;height:{d}px;left:{x}px;top:{y}px;'
-            f'background:{color};color:{texto};z-index:{i + 1}">'
-            f"<b>{f['n_kids']}</b><span>{esc(f['gestora_corta'])}</span></div>"
+            f'<circle cx="{cx}" cy="{cy}" r="{r - 2}" fill="{color}" stroke="#FFFFFF" stroke-width="4"/>'
+            f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="{texto}" font-size="28" '
+            f'font-weight="700" letter-spacing="-0.8">{f["n_kids"]}</text>'
+            f'<text x="{cx}" y="{cy + 22}" text-anchor="middle" fill="{texto}" fill-opacity=".8" '
+            f'font-size="12.5">{esc(f["gestora_corta"])}</text>'
         )
     ancho = max(x + d for (x, _), d in zip(posiciones, diametros, strict=False))
     alto = max(y + d for (_, y), d in zip(posiciones, diametros, strict=False))
-    return f'<div class="bubbles" style="width:{ancho}px;height:{alto}px">{"".join(partes)}</div>'
+    return (
+        f'<svg class="bubbles" viewBox="-2 -2 {ancho + 4} {alto + 4}" role="img" '
+        f'aria-label="KID por gestora" style="max-width:{ancho + 4}px">{"".join(partes)}</svg>'
+    )
+
+
+PIPELINE = [
+    ("web", "", "Webs de gestoras", "Bestinver, Azvalor y Cobas AM"),
+    ("cubo", "", "Amazon S3", "PDF originales y extracciones"),
+    ("ia", "lima", "Amazon Bedrock", "Kimi K3.1 con salida estructurada"),
+    ("bd", "", "Aurora PostgreSQL", "Datos limpios y versionados"),
+    ("api", "", "API en Lambda", "HTTP con FastAPI"),
+    ("pantalla", "azul", "Esta app en ECS", "Streamlit con ECS Express Mode"),
+]
+
+
+def flujo_pipeline() -> str:
+    """Diagrama horizontal del pipeline: un paso por servicio, con flechas entre ellos."""
+    flecha = f'<div class="flecha" aria-hidden="true">{ICONOS["siguiente"]}</div>'
+    pasos = [
+        f'<div class="paso"><span class="paso-ico {tono}">{ICONOS[icono]}</span>'
+        f"<b>{esc(titulo)}</b><span>{esc(detalle)}</span></div>"
+        for icono, tono, titulo, detalle in PIPELINE
+    ]
+    return f'<div class="flujo">{flecha.join(pasos)}</div>'
 
 
 def barras_progreso(filas: list[tuple[str, float]]) -> str:
@@ -416,8 +545,9 @@ def page_resumen() -> None:
         kpi(fmt(stats["sri_medio"], digits=1), "Riesgo medio (SRI)", "riesgo", unidad="/ 7",
             ayuda="Indicador resumido de riesgo: 1 = menor, 7 = mayor"),
     ]  # fmt: skip
-    for col, tarjeta in zip(st.columns(5, gap="small"), tarjetas, strict=True):
-        col.markdown(tarjeta, unsafe_allow_html=True)
+    with st.container(key="kpis"):
+        for col, tarjeta in zip(st.columns(5, gap="small"), tarjetas, strict=True):
+            col.markdown(tarjeta, unsafe_allow_html=True)
     st.write("")
 
     por_gestora = pd.DataFrame(stats["por_gestora"])
@@ -429,7 +559,7 @@ def page_resumen() -> None:
         return
     df_sri = df.dropna(subset=["sri"]).astype({"sri": int})
 
-    izq, der = st.columns([1.75, 1], gap="small")
+    izq, der = st.container(key="fila_1").columns([1.75, 1], gap="small")
     with izq, st.container(key="card_sri"):
         card_header("Distribución por riesgo (SRI)", "barras", pill="1 = menor · 7 = mayor")
         conteo = df_sri.groupby(["sri", "gestora_corta"]).size().reset_index(name="n")
@@ -479,7 +609,7 @@ def page_resumen() -> None:
             unsafe_allow_html=True,
         )
 
-    izq, der = st.columns([1.75, 1], gap="small")
+    izq, der = st.container(key="fila_2").columns([1.75, 1], gap="small")
     with izq, st.container(key="card_coste"):
         card_header(
             "Coste frente a riesgo",
@@ -529,6 +659,15 @@ def page_resumen() -> None:
         st.caption(
             "Media de la comisión de gestión y otros costes recurrentes de las clases vigentes de cada gestora."
         )
+
+    with st.container(key="card_pipeline"):
+        card_header(
+            "Pipeline en AWS",
+            "nube",
+            pill="de la web a esta app",
+            sub="Cada KID recorre estos pasos; todo se despliega con Terraform desde GitHub Actions.",
+        )
+        st.markdown(flujo_pipeline(), unsafe_allow_html=True)
 
 
 def show_detail(kid_id: int) -> None:
@@ -893,47 +1032,59 @@ def page_trazabilidad() -> None:
         )
 
 
-PAGES = {
-    ":material/space_dashboard: Resumen": page_resumen,
-    ":material/search: Explorador": page_explorador,
-    ":material/compare_arrows: Comparador": page_comparador,
-    ":material/receipt_long: Trazabilidad": page_trazabilidad,
-}
+LOGO_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">'
+    f'<circle cx="20" cy="20" r="20" fill="{TINTA}"/>'
+    '<text x="20" y="26.5" text-anchor="middle" font-family="Inter, Arial, sans-serif" '
+    f'font-size="18" font-weight="800" fill="{LIMA}">K</text></svg>'
+)
+
+
+def _con_errores(pagina: Any) -> Any:
+    """Cada página, con el mismo aviso si la API falla (p. ej. la base de datos en pausa)."""
+
+    def ejecutar() -> None:
+        try:
+            pagina()
+        except ApiError as exc:
+            st.error(f"No se pudo obtener la información: {exc}")
+            st.caption(
+                "Si la base de datos estaba en pausa, espera unos segundos y pulsa «Refrescar datos»."
+            )
+
+    return ejecutar
+
+
+PAGINAS = [
+    st.Page(_con_errores(page_resumen), title="Resumen", icon=":material/space_dashboard:",
+            url_path="resumen", default=True),
+    st.Page(_con_errores(page_explorador), title="Explorador", icon=":material/search:",
+            url_path="explorador"),
+    st.Page(_con_errores(page_comparador), title="Comparador", icon=":material/compare_arrows:",
+            url_path="comparador"),
+    st.Page(_con_errores(page_trazabilidad), title="Trazabilidad", icon=":material/receipt_long:",
+            url_path="trazabilidad"),
+]  # fmt: skip
 
 
 def main() -> None:
-    with st.sidebar:
-        st.markdown(
-            '<div class="brand"><span class="brand-logo">K</span>'
-            '<span class="brand-name">KID FONDOS</span></div>'
-            '<div class="brand-sub">Datos fundamentales de fondos extraídos con IA (Amazon Bedrock)</div>',
-            unsafe_allow_html=True,
-        )
-        choice = st.radio("Sección", list(PAGES), label_visibility="collapsed")
+    pagina = st.navigation(PAGINAS, position="top")
+    st.logo(LOGO_SVG, size="large")
     try:
         api = get_api()
     except ApiError as exc:
         st.error(str(exc))
         return
-    with st.sidebar:
-        st.write("")
-        if st.button(":material/refresh: Refrescar datos", width="stretch"):
+    # Acciones de la barra superior: se dibujan aquí y el CSS las fija a la derecha de la píldora.
+    with st.container(
+        key="acciones", horizontal=True, horizontal_alignment="right", width="content"
+    ):
+        if st.button("Refrescar datos", icon=":material/refresh:", key="refrescar"):
             st.cache_data.clear()
-        st.markdown(
-            f'<div class="promo"><span class="promo-ico">{ICONOS["nube"]}</span><br>'
-            "<b>Pipeline en AWS</b>"
-            "<p>Webs de Bestinver, Azvalor y Cobas AM → S3 → Bedrock → Aurora PostgreSQL → "
-            "API en Lambda → esta app en ECS.</p></div>",
-            unsafe_allow_html=True,
+        st.link_button(
+            "Abrir la API", f"{api.base_url.rstrip('/')}/docs", icon=":material/open_in_new:"
         )
-        st.link_button("Abrir la API", f"{api.base_url.rstrip('/')}/docs", width="stretch")
-    try:
-        PAGES[choice]()
-    except ApiError as exc:
-        st.error(f"No se pudo obtener la información: {exc}")
-        st.caption(
-            "Si la base de datos estaba en pausa, espera unos segundos y pulsa «Refrescar datos»."
-        )
+    pagina.run()
 
 
 main()
