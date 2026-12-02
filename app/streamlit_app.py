@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlsplit
 
 import altair as alt
 import pandas as pd
@@ -14,7 +13,34 @@ from api_client import ApiError, KidApi
 st.set_page_config(page_title="KID de fondos", page_icon="📊", layout="wide")
 
 ESCENARIOS_ORDEN = ["tension", "desfavorable", "moderado", "favorable"]
+ESCENARIOS_NOMBRE = {
+    "tension": "Tensión",
+    "desfavorable": "Desfavorable",
+    "moderado": "Moderado",
+    "favorable": "Favorable",
+}
 SRI_COLORES = {1: "🟢", 2: "🟢", 3: "🟡", 4: "🟡", 5: "🟠", 6: "🔴", 7: "🔴"}
+
+# Un color fijo por gestora en TODOS los gráficos (el color sigue a la gestora, no a su posición).
+# Son los tres primeros colores de una paleta categórica validada para daltonismo (todas las parejas).
+GESTORAS_CORTAS = {"azvalor": "Azvalor", "bestinver": "Bestinver", "cobas": "Cobas"}
+GESTORA_DOMINIO = ["Azvalor", "Bestinver", "Cobas"]
+GESTORA_COLORES = ["#2a78d6", "#eb6834", "#1baf7a"]
+COLOR_GESTORA = alt.Scale(domain=GESTORA_DOMINIO, range=GESTORA_COLORES)
+TINTA_SECUNDARIA = "#52514e"
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+st.markdown(
+    """
+    <style>
+      [data-testid="stMetricValue"] { font-size: 2rem; font-weight: 600; }
+      [data-testid="stMetricLabel"] p { color: #52514e; }
+      h2, h3 { letter-spacing: -0.01em; }
+      .block-container { padding-top: 2.5rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ------------------------------------------------------------------------------------------ datos
@@ -36,15 +62,37 @@ def fetch(path: str, **params: Any) -> Any:
 
 
 def fmt(value: Any, suffix: str = "", digits: int = 2) -> str:
+    """Número con formato español (coma decimal)."""
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return "—"
-    return f"{value:.{digits}f}{suffix}" if isinstance(value, float | int) else f"{value}{suffix}"
+    if isinstance(value, float | int):
+        return f"{value:,.{digits}f}".replace(",", "X").replace(".", ",").replace("X", ".") + suffix
+    return f"{value}{suffix}"
+
+
+def gestora_corta(nombre: Any) -> str:
+    """'BESTINVER GESTION SGIIC, S.A.' / 'bestinver gestion' -> 'Bestinver'."""
+    texto = str(nombre or "").lower()
+    for clave, corta in GESTORAS_CORTAS.items():
+        if clave in texto:
+            return corta
+    return str(nombre or "—").split(",")[0].title()
+
+
+def fecha_local(iso: str | None) -> str:
+    """Marca de tiempo UTC de la API -> '1 dic 2026, 18:26' (hora de Madrid)."""
+    ts = pd.to_datetime(iso, errors="coerce", utc=True)
+    if pd.isna(ts):
+        return "—"
+    ts = ts.tz_convert("Europe/Madrid")
+    return f"{ts.day} {MESES[ts.month - 1]} {ts.year}, {ts:%H:%M}"
 
 
 def kids_frame(items: list[dict[str, Any]]) -> pd.DataFrame:
     df = pd.DataFrame(items)
     if df.empty:
         return df
+    df["gestora_corta"] = df["gestora"].fillna(df.get("gestora_clave")).map(gestora_corta)
     df["fecha_documento"] = pd.to_datetime(df["fecha_documento"], errors="coerce")
     df["etiqueta"] = (
         df["nombre_producto"].fillna("(sin nombre)")
@@ -55,91 +103,150 @@ def kids_frame(items: list[dict[str, Any]]) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------------------------ páginas
+def barras_por_gestora(df: pd.DataFrame, campo: str, etiqueta: str) -> alt.LayerChart:
+    """Barras horizontales, una por gestora, con su color fijo y el valor escrito al final."""
+    base = alt.Chart(df).encode(
+        y=alt.Y(
+            "gestora_corta:N",
+            sort=df.sort_values(campo, ascending=False)["gestora_corta"].tolist(),
+            title=None,
+            axis=alt.Axis(labelFontSize=13, ticks=False, domain=False),
+        ),
+        x=alt.X(f"{campo}:Q", title=None, axis=None, scale=alt.Scale(nice=False)),
+        tooltip=[
+            alt.Tooltip("nombre:N", title="Gestora"),
+            alt.Tooltip("n_kids:Q", title="KID vigentes"),
+            alt.Tooltip("gastos_medio_pct:Q", title="Gastos corrientes medios (%)", format=".2f"),
+            alt.Tooltip("sri_medio:Q", title="SRI medio", format=".1f"),
+        ],
+    )
+    barras = base.mark_bar(cornerRadiusEnd=4, height=22).encode(
+        color=alt.Color("gestora_corta:N", scale=COLOR_GESTORA, legend=None)
+    )
+    texto = base.mark_text(align="left", dx=6, fontSize=13, color=TINTA_SECUNDARIA).encode(
+        text=f"{etiqueta}:N"
+    )
+    return (barras + texto).properties(height=150)
+
+
 def page_resumen() -> None:
     st.header("Resumen")
     stats = fetch("/stats")
+    if not stats["kids_vigentes"]:
+        st.info("Todavía no hay datos cargados. Ejecuta el pipeline (scrape → extract → load).")
+        return
+    st.caption(
+        f"{stats['kids_vigentes']} KID de {stats['gestoras']} gestoras, extraídos con IA de los PDF "
+        f"públicos de cada web · última descarga: {fecha_local(stats.get('ultima_descarga'))}"
+    )
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Documentos descargados", stats["documentos"])
     c2.metric("KID vigentes", stats["kids_vigentes"], help="Última versión de cada ISIN")
     c3.metric("Gestoras", stats["gestoras"])
-    c4.metric("Gastos corrientes medios", fmt(stats["gastos_medio_pct"], " %"))
-    c5.metric("SRI medio", fmt(stats["sri_medio"]))
-    if stats.get("ultima_descarga"):
-        st.caption(f"Última descarga de PDFs: {stats['ultima_descarga']}")
-    if not stats["kids_vigentes"]:
-        st.info("Todavía no hay datos cargados. Ejecuta el pipeline (scrape → extract → load).")
-        return
+    c4.metric(
+        "Gastos corrientes medios",
+        fmt(stats["gastos_medio_pct"], " %"),
+        help="Comisión de gestión y otros costes recurrentes, en % anual",
+    )
+    c5.metric(
+        "Riesgo medio (SRI)",
+        f"{fmt(stats['sri_medio'], '', 1)} / 7",
+        help="Indicador resumido de riesgo: 1 = menor, 7 = mayor",
+    )
 
-    left, right = st.columns(2)
     por_gestora = pd.DataFrame(stats["por_gestora"])
+    por_gestora["gestora_corta"] = por_gestora["nombre"].map(gestora_corta)
+    por_gestora["n_txt"] = por_gestora["n_kids"].map(lambda n: f"{n} KID")
+    por_gestora["gastos_txt"] = por_gestora["gastos_medio_pct"].map(lambda v: fmt(v, " %"))
+
+    st.write("")
+    left, right = st.columns(2, gap="large")
     with left:
         st.subheader("KID por gestora")
-        st.altair_chart(
-            alt.Chart(por_gestora)
-            .mark_bar()
-            .encode(
-                y=alt.Y("nombre:N", sort="-x", title=None, axis=alt.Axis(labelLimit=300)),
-                x=alt.X("n_kids:Q", title="KID vigentes"),
-                tooltip=["nombre", "n_kids"],
-            ),
-            width="stretch",
-        )
+        st.altair_chart(barras_por_gestora(por_gestora, "n_kids", "n_txt"), width="stretch")
     with right:
-        st.subheader("Gastos corrientes medios por gestora")
+        st.subheader("Gastos corrientes medios")
         st.altair_chart(
-            alt.Chart(por_gestora.dropna(subset=["gastos_medio_pct"]))
-            .mark_bar(color="#e07a5f")
-            .encode(
-                y=alt.Y("nombre:N", sort="-x", title=None, axis=alt.Axis(labelLimit=300)),
-                x=alt.X("gastos_medio_pct:Q", title="% anual"),
-                tooltip=["nombre", "gastos_medio_pct", "sri_medio"],
+            barras_por_gestora(
+                por_gestora.dropna(subset=["gastos_medio_pct"]), "gastos_medio_pct", "gastos_txt"
             ),
             width="stretch",
         )
 
-    left, right = st.columns(2)
-    sri = (
-        pd.DataFrame({"sri": range(1, 8)})
-        .merge(pd.DataFrame(stats["por_sri"]), how="left", on="sri")
-        .fillna(0)
-    )
+    df = kids_frame(fetch("/kids", limit=200, sort="gastos")["items"])
+    if df.empty:
+        return
+    df = df.dropna(subset=["sri"]).astype({"sri": int})
+
+    left, right = st.columns(2, gap="large")
     with left:
-        st.subheader("Distribución por indicador de riesgo (SRI)")
+        st.subheader("Distribución por riesgo (SRI)")
+        conteo = df.groupby(["sri", "gestora_corta"]).size().reset_index(name="n")
         st.altair_chart(
-            alt.Chart(sri)
-            .mark_bar(color="#3d405b")
+            alt.Chart(conteo)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, stroke="white", strokeWidth=2)
             .encode(
-                x=alt.X("sri:O", title="SRI (1 = menor riesgo, 7 = mayor)"),
-                y=alt.Y("n:Q", title="KID"),
-                tooltip=["sri", "n"],
-            ),
+                x=alt.X(
+                    "sri:O",
+                    title="SRI (1 = menor riesgo · 7 = mayor)",
+                    scale=alt.Scale(domain=list(range(1, 8))),
+                    axis=alt.Axis(labelAngle=0, labelFontSize=13),
+                ),
+                y=alt.Y("sum(n):Q", title="Número de KID", axis=alt.Axis(tickMinStep=1)),
+                color=alt.Color(
+                    "gestora_corta:N",
+                    scale=COLOR_GESTORA,
+                    legend=alt.Legend(title=None, orient="top"),
+                ),
+                order=alt.Order("gestora_corta:N"),
+                tooltip=[
+                    alt.Tooltip("sri:O", title="SRI"),
+                    alt.Tooltip("gestora_corta:N", title="Gestora"),
+                    alt.Tooltip("n:Q", title="KID"),
+                ],
+            )
+            .properties(height=340),
             width="stretch",
         )
     with right:
         st.subheader("Coste frente a riesgo")
-        df = kids_frame(fetch("/kids", limit=200, sort="gastos")["items"]).dropna(
-            subset=["sri", "gastos_corrientes_pct"]
-        )
-        if df.empty:
-            st.caption("Sin datos suficientes.")
-        else:
-            st.altair_chart(
-                alt.Chart(df)
-                .mark_circle(size=110, opacity=0.75)
-                .encode(
-                    x=alt.X("sri:O", title="SRI"),
-                    y=alt.Y("gastos_corrientes_pct:Q", title="Gastos corrientes (% anual)"),
-                    color=alt.Color("gestora_clave:N", title="Gestora"),
-                    tooltip=[
-                        "etiqueta",
-                        "gestora",
-                        "sri",
-                        "gastos_corrientes_pct",
-                        "periodo_mantenimiento_anios",
-                    ],
+        puntos = df.dropna(subset=["gastos_corrientes_pct"]).copy()
+        # Desplazamiento horizontal pequeño y estable (no aleatorio) para que no se tapen los puntos del mismo SRI.
+        puntos["sri_x"] = puntos["sri"] + ((puntos["id"] * 37) % 11 - 5) / 24
+        st.altair_chart(
+            alt.Chart(puntos)
+            .mark_circle(size=90, opacity=0.9, stroke="white", strokeWidth=1)
+            .encode(
+                x=alt.X(
+                    "sri_x:Q",
+                    title="SRI (1 = menor riesgo · 7 = mayor)",
+                    scale=alt.Scale(domain=[0.5, 7.5], nice=False),
+                    axis=alt.Axis(
+                        values=list(range(1, 8)), format="d", labelFontSize=13, grid=False
+                    ),
                 ),
-                width="stretch",
+                y=alt.Y("gastos_corrientes_pct:Q", title="Gastos corrientes (% anual)"),
+                color=alt.Color(
+                    "gestora_corta:N",
+                    scale=COLOR_GESTORA,
+                    legend=alt.Legend(title=None, orient="top"),
+                ),
+                tooltip=[
+                    alt.Tooltip("etiqueta:N", title="Fondo"),
+                    alt.Tooltip("gestora_corta:N", title="Gestora"),
+                    alt.Tooltip("sri:Q", title="SRI"),
+                    alt.Tooltip(
+                        "gastos_corrientes_pct:Q", title="Gastos corrientes (%)", format=".2f"
+                    ),
+                    alt.Tooltip("periodo_mantenimiento_anios:Q", title="Periodo (años)"),
+                ],
             )
+            .properties(height=340),
+            width="stretch",
+        )
+        st.caption(
+            "Cada punto es una clase de un fondo. Pasa el ratón por encima para ver cuál es."
+        )
 
 
 def show_detail(kid_id: int) -> None:
@@ -167,13 +274,14 @@ def show_detail(kid_id: int) -> None:
         if kid["escenarios"]:
             st.markdown("**Escenarios de rentabilidad** (valor final de 10.000 €)")
             esc = pd.DataFrame(kid["escenarios"])
+            esc["escenario"] = esc["escenario"].map(lambda e: ESCENARIOS_NOMBRE.get(e, e))
             st.altair_chart(
                 alt.Chart(esc)
-                .mark_bar()
+                .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
                 .encode(
                     x=alt.X(
                         "escenario:N",
-                        sort=ESCENARIOS_ORDEN,
+                        sort=[ESCENARIOS_NOMBRE[e] for e in ESCENARIOS_ORDEN],
                         title=None,
                         axis=alt.Axis(labelAngle=0),
                     ),
@@ -296,10 +404,10 @@ def page_explorador() -> None:
 
     df = kids_frame(data["items"])
     view = df[
-        ["isin", "nombre_producto", "nombre_clase", "gestora", "sri", "gastos_corrientes_pct", "costes_entrada_pct", "costes_salida_pct", "periodo_mantenimiento_anios", "fecha_documento", "fuente"]
+        ["isin", "nombre_producto", "nombre_clase", "gestora_corta", "sri", "gastos_corrientes_pct", "costes_entrada_pct", "costes_salida_pct", "periodo_mantenimiento_anios", "fecha_documento", "fuente"]
     ].rename(
         columns={
-            "isin": "ISIN", "nombre_producto": "Fondo", "nombre_clase": "Clase", "gestora": "Gestora", "sri": "SRI",
+            "isin": "ISIN", "nombre_producto": "Fondo", "nombre_clase": "Clase", "gestora_corta": "Gestora", "sri": "SRI",
             "gastos_corrientes_pct": "Gastos %", "costes_entrada_pct": "Entrada %", "costes_salida_pct": "Salida %",
             "periodo_mantenimiento_anios": "Periodo (años)", "fecha_documento": "Fecha", "fuente": "Fuente",
         }
@@ -311,7 +419,14 @@ def page_explorador() -> None:
         width="stretch",
         on_select="rerun",
         selection_mode="single-row",
-        column_config={"Fecha": st.column_config.DateColumn(format="DD/MM/YYYY")},
+        column_config={
+            "Fecha": st.column_config.DateColumn(format="DD/MM/YYYY"),
+            "SRI": st.column_config.NumberColumn(format="%d / 7"),
+            "Gastos %": st.column_config.NumberColumn(format="%.2f %%"),
+            "Entrada %": st.column_config.NumberColumn(format="%.2f %%"),
+            "Salida %": st.column_config.NumberColumn(format="%.2f %%"),
+            "Periodo (años)": st.column_config.NumberColumn(format="%.0f"),
+        },
     )
     rows = event.selection.rows
     if rows:
@@ -447,9 +562,12 @@ def main() -> None:
         st.error(str(exc))
         return
     st.sidebar.divider()
-    st.sidebar.caption(f"API: `{urlsplit(api.base_url).netloc}`")
-    if st.sidebar.button("Refrescar datos"):
+    if st.sidebar.button("Refrescar datos", width="stretch"):
         st.cache_data.clear()
+    st.sidebar.caption(
+        f"Datos servidos por la [API]({api.base_url.rstrip('/')}/docs) · "
+        "fuentes: Bestinver, Azvalor y Cobas AM."
+    )
     try:
         PAGES[choice]()
     except ApiError as exc:
