@@ -14,6 +14,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY api_client.py streamlit_app.py ./
+COPY .streamlit ./.streamlit
 
 # Sin privilegios de root dentro del contenedor.
 RUN useradd --create-home --uid 10001 app

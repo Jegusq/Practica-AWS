@@ -1,0 +1,15 @@
+# Tema visual de la app (lo lee Streamlit al arrancar desde el directorio de trabajo).
+[theme]
+base = "light"
+primaryColor = "#16181B"
+backgroundColor = "#ECEEF1"
+secondaryBackgroundColor = "#F4F5F7"
+textColor = "#16181B"
+linkColor = "#4B6FD8"
+borderColor = "#E2E4E8"
+baseRadius = "large"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F7"
