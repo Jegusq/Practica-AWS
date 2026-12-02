@@ -230,24 +230,24 @@ CSS = f"""
   .paso span {{ font-size: .76rem; color: {TINTA_SECUNDARIA}; line-height: 1.35; }}
   .flecha {{ display: flex; align-items: center; color: {GRIS}; flex: 0 0 auto; }}
 
-  /* ---- micro-interacciones: aparecer con fundido y elevarse al pasar el ratón ---- */
-  @keyframes aparecer {{
-    from {{ opacity: 0; transform: translateY(8px); }}
-    to {{ opacity: 1; transform: none; }}
-  }}
-  [class*="st-key-card"], .kpi, [data-testid="stMetric"] {{
-    animation: aparecer .45s ease-out backwards;  /* backwards: al terminar no bloquea el transform del hover */
-    transition: transform .2s ease, box-shadow .2s ease;
-  }}
+  /* ---- micro-interacciones ----
+     Las tarjetas de Streamlit no llevan transform ni animación: un transform convierte la tarjeta en
+     la referencia de los elementos position:fixed que contiene (gráfico ampliado, menús de las tablas)
+     y, al activarse y desactivarse el hover, todo parpadeaba. La tarjeta solo cambia de sombra y el
+     fundido se hace una vez sobre la página, solo con opacidad. */
+  @keyframes aparecer {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
+  [data-testid="stMainBlockContainer"] {{ animation: aparecer .35s ease-out; }}
+  [class*="st-key-card"] {{ transition: box-shadow .2s ease; }}
   [class*="st-key-card"]:hover, .kpi:hover {{
-    transform: translateY(-3px);
     box-shadow: 0 14px 30px rgba(16, 24, 40, .08), 0 2px 4px rgba(16, 24, 40, .04);
   }}
+  /* los KPI son HTML propio, sin nada fijo dentro: aquí sí se pueden elevar */
+  .kpi {{ transition: transform .2s ease, box-shadow .2s ease; }}
+  .kpi:hover {{ transform: translateY(-3px); }}
   @media (prefers-reduced-motion: reduce) {{
-    [class*="st-key-card"], .kpi, [data-testid="stMetric"], [data-testid="stTopNavLink"] {{
-      animation: none; transition: none;
-    }}
-    [class*="st-key-card"]:hover, .kpi:hover {{ transform: none; }}
+    [data-testid="stMainBlockContainer"] {{ animation: none; }}
+    [class*="st-key-card"], .kpi, [data-testid="stTopNavLink"] {{ transition: none; }}
+    .kpi:hover {{ transform: none; }}
   }}
 
   /* ---- ventanas estrechas ---- */
